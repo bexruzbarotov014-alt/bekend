@@ -4,6 +4,7 @@ const router = express.Router();
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const PromoCode = require('../models/PromoCode');
+const NotificationService = require('../utils/notificationService');
 const authMiddleware = require('../middleware/auth');
 
 // Yangi buyurtma yaratish
@@ -113,6 +114,19 @@ router.post('/', async (req, res) => {
     await order.save();
     
     console.log(`✅ Buyurtma yaratildi: ${order.orderNumber}`);
+    
+    // Bildirishnoma yuborish
+    try {
+      await NotificationService.sendOrderConfirmation(order, {
+        phone: customer.phone,
+        email: customer.email,
+        userId: customer.userId || null
+      });
+      console.log(`📱 Bildirishnoma yuborildi: ${customer.phone}`);
+    } catch (notificationError) {
+      console.error('❌ Bildirishnoma yuborishda xatolik:', notificationError);
+      // Bildirishnoma xatoligi buyurtma yaratishni to'xtatmasin
+    }
     
     res.status(201).json({ 
       message: 'Buyurtma muvaffaqiyatli qabul qilindi',

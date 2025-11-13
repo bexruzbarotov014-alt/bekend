@@ -66,6 +66,7 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api/contact-messages', require('./routes/contactMessages'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/promocodes', require('./routes/promocodes'));
+app.use('/api/notifications', require('./routes/notifications'));
 
 // Health check
 app.get('/api/health', (req, res) => {
