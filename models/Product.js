@@ -1,6 +1,33 @@
 // models/Product.js
 const mongoose = require('mongoose');
 
+const normalizeUploadcareUrl = (value) => {
+  if (!value || typeof value !== 'string') {
+    return value;
+  }
+
+  const trimmed = value.trim();
+
+  // Agar javob JSON bo'lsa yoki URL ichida JSON bo'lsa
+  const fileMatch = trimmed.match(/"file"\s*:\s*"([^"]+)"/);
+  if (fileMatch) {
+    return `https://ucarecdn.com/${fileMatch[1]}/`;
+  }
+
+  // Agar faqat UUID bo'lsa
+  const uuidMatch = trimmed.match(/^[0-9a-fA-F-]{36}$/);
+  if (uuidMatch) {
+    return `https://ucarecdn.com/${trimmed}/`;
+  }
+
+  // Agar URL bo'lsa va oxirida bir nechta / bo'lsa, bitta / qoldiramiz
+  if (trimmed.startsWith('http')) {
+    return trimmed.replace(/\/+$/, '/') || trimmed;
+  }
+
+  return trimmed;
+};
+
 const productSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -66,8 +93,38 @@ productSchema.virtual('finalPrice').get(function() {
 // Qidiruv uchun text index
 productSchema.index({ name: 'text', brand: 'text', description: 'text' });
 
+// Saqlashdan oldin rasmlar URL larini normalizatsiya qilish
+productSchema.pre('validate', function(next) {
+  if (Array.isArray(this.images)) {
+    this.images = this.images
+      .map(normalizeUploadcareUrl)
+      .filter(Boolean);
+  }
+  next();
+});
+
 // JSON serialize qilganda virtual fieldlarni ham qaytarish
-productSchema.set('toJSON', { virtuals: true });
-productSchema.set('toObject', { virtuals: true });
+productSchema.set('toJSON', { 
+  virtuals: true,
+  transform: (_, ret) => {
+    if (Array.isArray(ret.images)) {
+      ret.images = ret.images
+        .map(normalizeUploadcareUrl)
+        .filter(Boolean);
+    }
+    return ret;
+  }
+});
+productSchema.set('toObject', { 
+  virtuals: true,
+  transform: (_, ret) => {
+    if (Array.isArray(ret.images)) {
+      ret.images = ret.images
+        .map(normalizeUploadcareUrl)
+        .filter(Boolean);
+    }
+    return ret;
+  }
+});
 
 module.exports = mongoose.model('Product', productSchema);

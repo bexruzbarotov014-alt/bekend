@@ -63,6 +63,9 @@ mongoose.connect(mongoURI || 'mongodb://localhost:27017/alcohol_shop', {
 app.use('/api/products', require('./routes/product'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/contact-messages', require('./routes/contactMessages'));
+app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/promocodes', require('./routes/promocodes'));
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -83,7 +86,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => {
   console.log(`🚀 Server ${PORT} portda ishlamoqda`);
 });

@@ -14,7 +14,7 @@ if (!publicKey) {
 }
 
 // Rasmni Uploadcare ga yuklash (REST API orqali)
-const uploadToUploadcare = async (filePath, folder = 'alcohol_shop') => {
+const uploadToUploadcare = async (filePath, folder = 'alcohol_shop', options = {}) => {
   // Uploadcare sozlanmagan bo'lsa, xatolik berish
   if (!publicKey) {
     if (fs.existsSync(filePath)) {
@@ -27,6 +27,9 @@ const uploadToUploadcare = async (filePath, folder = 'alcohol_shop') => {
   if (!fs.existsSync(filePath)) {
     throw new Error(`Fayl topilmadi: ${filePath}`);
   }
+  
+  // Resize options - default 300x300, can be customized
+  const { width = 300, height = 300, smart = false } = options;
   
   try {
     const fileName = path.basename(filePath);
@@ -79,28 +82,25 @@ const uploadToUploadcare = async (filePath, folder = 'alcohol_shop') => {
           
           if (res.statusCode === 200 || res.statusCode === 201) {
             try {
-              // Uploadcare javobi: file UUID (faqat UUID, boshqa format yo'q)
-              let fileId = responseData.trim();
-              
-              // UUID formatini tekshirish (uploadcare UUID format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
-              // Lekin ba'zida boshqa formatlar ham bo'lishi mumkin
-              if (!fileId || fileId.length === 0) {
-                throw new Error('Uploadcare javobi bo\'sh');
+              // Uploadcare javobi JSON formatida bo'ladi: { "file": "uuid" }
+              let parsedResponse;
+              try {
+                parsedResponse = JSON.parse(responseData);
+              } catch (jsonError) {
+                throw new Error(`Uploadcare javobini JSON formatida o'qib bo'lmadi: ${responseData}`);
               }
-              
-              // CDN URL yaratish - Uploadcare CDN format
-              // Format: https://ucarecdn.com/{uuid}/ (oxirida / bor)
-              // Bu format rasmni to'g'ri ko'rsatish uchun kerak
-              // Agar format qo'shish kerak bo'lsa: https://ucarecdn.com/{uuid}/-/format/auto/
-              let cdnUrl = `https://ucarecdn.com/${fileId}/`;
-              
-              // UUID formatini tekshirish va tozalash
-              // Uploadcare UUID format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-              // Lekin ba'zida boshqa formatlar ham bo'lishi mumkin
-              fileId = fileId.replace(/\s+/g, ''); // Bo'sh joylarni olib tashlash
-              
-              // URL ni qayta yaratish
-              cdnUrl = `https://ucarecdn.com/${fileId}/`;
+
+              const fileId = parsedResponse?.file?.trim();
+
+              if (!fileId) {
+                throw new Error('Uploadcare javobida file ID topilmadi');
+              }
+
+              // CDN URL yaratish - Uploadcare CDN format with custom domain and dynamic sizing
+              // Format: https://5wdgbllz6m.ucarecd.net/{uuid}/-/scale_crop/{width}x{height}/smart/
+              // or https://5wdgbllz6m.ucarecd.net/{uuid}/-/resize/{width}x{height}/
+              const transformType = smart ? 'scale_crop' : 'resize';
+              const cdnUrl = `https://5wdgbllz6m.ucarecd.net/${fileId}/-/${transformType}/${width}x${height}/${smart ? 'smart/' : ''}`;
               
               console.log(`✅ Rasm muvaffaqiyatli yuklandi`);
               console.log(`   File ID: ${fileId}`);
@@ -203,9 +203,9 @@ const deleteFromUploadcare = async (fileId) => {
 };
 
 // Ko'p rasmlarni yuklash
-const uploadMultipleToUploadcare = async (files, folder = 'alcohol_shop') => {
+const uploadMultipleToUploadcare = async (files, folder = 'alcohol_shop', options = {}) => {
   try {
-    const uploadPromises = files.map(file => uploadToUploadcare(file.path, folder));
+    const uploadPromises = files.map(file => uploadToUploadcare(file.path, folder, options));
     return await Promise.all(uploadPromises);
   } catch (err) {
     throw new Error('Ko\'p rasmlarni yuklashda xatolik: ' + err.message);

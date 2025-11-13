@@ -3,12 +3,13 @@ const express = require('express');
 const router = express.Router();
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const PromoCode = require('../models/PromoCode');
 const authMiddleware = require('../middleware/auth');
 
 // Yangi buyurtma yaratish
 router.post('/', async (req, res) => {
   try {
-    const { items, customer } = req.body;
+    const { items, customer, promoCode } = req.body;
     
     // Validatsiya
     if (!items || items.length === 0) {
@@ -20,7 +21,9 @@ router.post('/', async (req, res) => {
     }
     
     // Mahsulotlarni tekshirish va narxlarni hisoblash
-    let totalPrice = 0;
+    let subtotal = 0;
+    let discount = 0;
+    let appliedPromo = null;
     const orderItems = [];
     
     console.log('📦 Buyurtma qabul qilinmoqda...');
@@ -49,7 +52,7 @@ router.post('/', async (req, res) => {
         ? product.price - (product.price * product.discountPercent / 100)
         : product.price;
       const itemTotal = finalPrice * item.quantity;
-      totalPrice += itemTotal;
+      subtotal += itemTotal;
       
       console.log(`✅ ${product.name} - ${item.quantity} x ${finalPrice} = ${itemTotal}`);
       
@@ -66,12 +69,44 @@ router.post('/', async (req, res) => {
       await product.save();
     }
     
-    console.log(`💰 Jami narx: ${totalPrice}`);
+    console.log(`💰 Jami narx (promo kodsiz): ${subtotal}`);
+
+    // Promo kodni tekshirish
+    if (promoCode) {
+      const normalizedCode = promoCode.trim().toUpperCase();
+      const promo = await PromoCode.findOne({ code: normalizedCode });
+
+      if (!promo) {
+        return res.status(400).json({ message: 'Promo kod topilmadi' });
+      }
+
+      const { valid, reason } = promo.isValid(subtotal);
+      if (!valid) {
+        return res.status(400).json({ message: reason });
+      }
+
+      discount = promo.calculateDiscount(subtotal);
+      discount = Math.min(discount, subtotal);
+
+      promo.usageCount += 1;
+      await promo.save();
+
+      appliedPromo = promo;
+      console.log(`🎟 Promo kod qo'llandi: ${promo.code} - chegirma ${discount}`);
+    }
+
+    const totalPrice = Math.max(subtotal - discount, 0);
+
+    console.log(`💰 Yakuniy narx: ${totalPrice}`);
     
     // Buyurtma yaratish
     const order = new Order({
       items: orderItems,
+      subtotal,
+      discount,
       totalPrice,
+      promoCode: appliedPromo ? appliedPromo.code : null,
+      promoCodeId: appliedPromo ? appliedPromo._id : null,
       customer
     });
     
@@ -85,7 +120,10 @@ router.post('/', async (req, res) => {
         _id: order._id,
         orderNumber: order.orderNumber,
         items: order.items,
+        subtotal: order.subtotal,
+        discount: order.discount,
         totalPrice: order.totalPrice,
+        promoCode: order.promoCode,
         customer: order.customer,
         status: order.status,
         createdAt: order.createdAt
@@ -168,6 +206,14 @@ router.patch('/:id/status', authMiddleware, async (req, res) => {
         if (product) {
           product.inStock += item.quantity;
           await product.save();
+        }
+      }
+
+      if (order.promoCodeId) {
+        const promo = await PromoCode.findById(order.promoCodeId);
+        if (promo && promo.usageCount > 0) {
+          promo.usageCount -= 1;
+          await promo.save();
         }
       }
     }

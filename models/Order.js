@@ -33,6 +33,25 @@ const orderSchema = new mongoose.Schema({
     required: true,
     min: 0
   },
+  subtotal: {
+    type: Number,
+    required: true,
+    min: 0
+  },
+  discount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  promoCode: {
+    type: String,
+    default: null
+  },
+  promoCodeId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'PromoCode',
+    default: null
+  },
   customer: {
     name: {
       type: String,
@@ -64,10 +83,13 @@ const orderSchema = new mongoose.Schema({
 });
 
 // Buyurtma raqamini avtomatik generatsiya qilish
-orderSchema.pre('save', async function(next) {
-  if (!this.orderNumber) {
-    const count = await mongoose.model('Order').countDocuments();
-    this.orderNumber = `ORD-${Date.now()}-${count + 1}`;
+orderSchema.pre('validate', function(next) {
+  if (this.isNew && !this.orderNumber) {
+    const timestamp = Date.now();
+    const random = Math.floor(Math.random() * 1000)
+      .toString()
+      .padStart(3, '0');
+    this.orderNumber = `ORD-${timestamp}-${random}`;
   }
   next();
 });
